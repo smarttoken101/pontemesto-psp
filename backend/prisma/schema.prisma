@@ -1,0 +1,207 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  ADMIN
+  MERCHANT
+}
+
+enum MerchantStatus {
+  PENDING
+  ACTIVE
+  REJECTED
+  SUSPENDED
+}
+
+enum TransactionType {
+  INCOMING
+  OUTGOING
+  ADJUSTMENT
+}
+
+enum PaymentMethod {
+  STRIPE
+  ALIPAY
+  UNIONPAY
+  CRYPTO
+}
+
+enum TransactionStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+  REFUNDED
+}
+
+enum BalanceAdjustmentType {
+  ADD
+  REMOVE
+}
+
+enum CryptoType {
+  BTC
+  ETH
+  USDT
+}
+
+enum ConfirmationStatus {
+  PENDING
+  CONFIRMING
+  CONFIRMED
+}
+
+model User {
+  id           String    @id @default(uuid())
+  email        String    @unique
+  passwordHash String
+  role         UserRole  @default(MERCHANT)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  merchantProfile    MerchantProfile?
+  adminAdjustments   BalanceAdjustment[] @relation("AdminAdjustments")
+
+  @@map("users")
+}
+
+model MerchantProfile {
+  id                String          @id @default(uuid())
+  userId            String          @unique
+  businessName      String
+  businessType      String
+  contactPhone      String
+  address           String
+  bankAccountNumber String
+  bankName          String
+  balance           Decimal         @default(0) @db.Decimal(15, 2)
+  status            MerchantStatus  @default(PENDING)
+  approvedAt        DateTime?
+  approvedBy        String?
+  rejectionReason   String?
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  user                  User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transactions          Transaction[]
+  balanceAdjustments    BalanceAdjustment[]
+  paymentGatewayConfigs PaymentGatewayConfig[]
+
+  @@map("merchant_profiles")
+}
+
+model Transaction {
+  id                    String            @id @default(uuid())
+  merchantId            String
+  type                  TransactionType
+  paymentMethod         PaymentMethod
+  amount                Decimal           @db.Decimal(15, 2)
+  fee                   Decimal           @default(0) @db.Decimal(15, 2)
+  currency              String            @default("USD")
+  status                TransactionStatus @default(PENDING)
+  externalTransactionId String?
+  recipientDetails      String?
+  customerEmail         String?
+  metadata              Json?
+  createdAt             DateTime          @default(now())
+  completedAt           DateTime?
+
+  merchant         MerchantProfile    @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  cryptoTransaction CryptoTransaction?
+
+  @@index([merchantId])
+  @@index([status])
+  @@index([createdAt])
+  @@map("transactions")
+}
+
+model BalanceAdjustment {
+  id         String                 @id @default(uuid())
+  merchantId String
+  adminId    String
+  amount     Decimal                @db.Decimal(15, 2)
+  type       BalanceAdjustmentType
+  reason     String
+  createdAt  DateTime               @default(now())
+
+  merchant MerchantProfile @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  admin    User            @relation("AdminAdjustments", fields: [adminId], references: [id])
+
+  @@index([merchantId])
+  @@index([adminId])
+  @@map("balance_adjustments")
+}
+
+model CryptoTransaction {
+  id                 String             @id @default(uuid())
+  transactionId      String             @unique
+  cryptoType         CryptoType
+  walletAddress      String
+  txHash             String?
+  cryptoAmount       Decimal            @db.Decimal(20, 8)
+  exchangeRate       Decimal            @db.Decimal(15, 2)
+  confirmationStatus ConfirmationStatus @default(PENDING)
+  confirmations      Int                @default(0)
+  confirmedAt        DateTime?
+
+  transaction Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+
+  @@index([txHash])
+  @@map("crypto_transactions")
+}
+
+model PaymentGatewayConfig {
+  id          String        @id @default(uuid())
+  merchantId  String
+  gateway     PaymentMethod
+  credentials Json
+  isActive    Boolean       @default(true)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  merchant MerchantProfile @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+
+  @@unique([merchantId, gateway])
+  @@map("payment_gateway_configs")
+}
+
+enum AuditAction {
+  MERCHANT_APPROVED
+  MERCHANT_REJECTED
+  BALANCE_ADDED
+  BALANCE_REMOVED
+  LOGIN_FAILED
+  BALANCE_CHANGED
+  MERCHANT_CREATED
+  MERCHANT_UPDATED
+  PAYMENT_RECEIVED
+  PAYMENT_SENT
+}
+
+model AuditLog {
+  id          String      @id @default(uuid())
+  userId      String?
+  userEmail   String?
+  action      AuditAction
+  entityType  String?
+  entityId    String?
+  details     Json?
+  ipAddress   String?
+  userAgent   String?
+  createdAt   DateTime    @default(now())
+
+  @@index([userId])
+  @@index([action])
+  @@index([createdAt])
+  @@index([entityType, entityId])
+  @@map("audit_logs")
+}

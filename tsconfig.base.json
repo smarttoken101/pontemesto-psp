@@ -1,0 +1,23 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "CommonJS",
+    "lib": ["ES2022"],
+    "declaration": false,
+    "sourceMap": true,
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "moduleResolution": "Node",
+    "baseUrl": ".",
+    "paths": {
+      "@pontemesto/types": ["packages/types/src"],
+      "@pontemesto/utils": ["packages/utils/src"],
+      "@pontemesto/config": ["packages/config/src"]
+    }
+  },
+  "exclude": ["node_modules", "dist"]
+}
+
